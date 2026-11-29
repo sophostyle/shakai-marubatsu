@@ -209,7 +209,7 @@
 
     el.choiceRow.querySelectorAll(".choice-btn").forEach((btn) => {
       btn.disabled = false;
-      btn.classList.remove("is-picked", "is-correct", "is-wrong");
+      btn.classList.remove("is-picked", "is-correct", "is-wrong", "is-answer");
     });
 
     el.feedback.className = "feedback hidden";
@@ -225,16 +225,20 @@
     const q = state.sessionQuestions[state.currentIndex];
     const isCorrect = userAnswer === q.answer;
 
-    el.choiceRow.querySelectorAll(".choice-btn").forEach((btn) => { btn.disabled = true; });
+    el.choiceRow.querySelectorAll(".choice-btn").forEach((btn) => {
+      btn.disabled = true;
+      // まちがえたときは、正しいほうのボタンに「正解」の印を付ける
+      if (!isCorrect && btn !== pickedBtn) btn.classList.add("is-answer");
+    });
     pickedBtn.classList.add("is-picked", isCorrect ? "is-correct" : "is-wrong");
 
     if (isCorrect) {
       state.correctCount++;
       el.feedback.className = "feedback is-correct";
-      el.feedback.textContent = `正解！ 答えは ${markOf(q.answer)}`;
+      el.feedback.textContent = `正解！`;
     } else {
       el.feedback.className = "feedback is-wrong";
-      el.feedback.innerHTML = `不正解<span class="feedback-sub">答えは ${markOf(q.answer)}</span>`;
+      el.feedback.innerHTML = `✕ 不正解<span class="feedback-sub">正しい答えは「${markOf(q.answer)}」</span>`;
       state.wrongQuestions.push(q);
     }
 

@@ -477,3 +477,58 @@ button, input { font-family: inherit; }
 /* 単元ボタン：名前が長いので2列にする */
 .unit-options { grid-template-columns: repeat(2, 1fr); }
 .unit-options .count-btn { font-size: 13px; line-height: 1.35; padding: 11px 6px; }
+
+/* ===== 正解・不正解をはっきり見せる ===== */
+.choice-btn { position: relative; }
+
+/* ボタンの上に付けるラベル */
+.choice-btn.is-picked::after,
+.choice-btn.is-answer::after {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: #fff;
+}
+
+/* 正解したとき */
+.choice-btn.is-picked.is-correct::after { content: "正解！"; background: var(--color-correct); }
+
+/* まちがえたとき：選んだボタンは灰色にして、「まちがい」のラベル＋ゆれる */
+.choice-btn.is-picked.is-wrong {
+  color: #A8A8A8;
+  background: #F1F1F1;
+  border-color: var(--color-wrong);
+  border-width: 3px;
+  animation: shake 0.4s ease;
+}
+.choice-btn.is-picked.is-wrong::after { content: "あなたの答え：まちがい"; background: var(--color-wrong); }
+
+/* まちがえたとき：正しいほうのボタンを緑でかこむ */
+.choice-btn.is-answer {
+  opacity: 1;
+  border-color: var(--color-correct);
+  border-width: 3px;
+  background: var(--color-correct-tint);
+}
+.choice-btn.is-answer::after { content: "正しい答え"; background: var(--color-correct); }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+/* 結果の帯を濃い色にして、ひと目でわかるようにする */
+.feedback { font-size: 18px; }
+.feedback.is-correct { background: var(--color-correct); color: #fff; }
+.feedback.is-wrong { background: var(--color-wrong); color: #fff; }
+.feedback.is-wrong .feedback-sub { color: #fff; font-size: 15px; }
