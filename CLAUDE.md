@@ -57,7 +57,7 @@ GitHubにpushすると、Vercelで自動的に公開・反映される。
 
 ## デジタル教科書の読み方
 
-- 教科書は Lentrance（https://www.lentrance.com/）のビューアで読む。保護者の computer の Claude デスクトップアプリ内のブラウザ（built-in browser）で開き、ログインは保護者が自分で行う（ID・パスワードをチャットで受け取らない）。lentrance.com はサイト許可済み。
+- 教科書は Lentrance（https://www.lentrance.com/）のビューアで読む。保護者のパソコンの Claude デスクトップアプリ内のブラウザ（built-in browser）で開き、ログインは保護者が自分で行う（ID・パスワードをチャットで受け取らない）。lentrance.com はサイト許可済み。
 - 本文は文字データではなく**ページごとの画像**。リフロー表示はこの教科書では使えなかった。
 - ページ画像は次のURLで直接開ける（2480×3035px、webp）：
   `https://www.lentrance.com/contents/c/2/<教科書ごとのID>/e/OEBPS/001-XXXX/001-XXXX.webp`（XXXXは4桁のページ番号）
