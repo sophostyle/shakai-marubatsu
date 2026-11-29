@@ -3,7 +3,8 @@
    問題データは questions.json から読み込みます。
    1問の形式:
      {
-       "category": "地理",            // 出題範囲のボタンになる（省略可）
+       "field": "地理",               // 分野（省略可）
+       "unit": "アジア州",            // 単元（省略可）
        "text": "問題文",
        "answer": true,                 // ○なら true、×なら false
        "explanation": "解説"           // 省略可
@@ -19,8 +20,10 @@
     screenResult: document.getElementById("screen-result"),
 
     dataStatus: document.getElementById("data-status"),
-    categoryField: document.getElementById("category-field"),
-    categoryOptions: document.getElementById("category-options"),
+    fieldField: document.getElementById("field-field"),
+    fieldOptions: document.getElementById("field-options"),
+    unitField: document.getElementById("unit-field"),
+    unitOptions: document.getElementById("unit-options"),
     countOptions: document.getElementById("count-options"),
     startBtn: document.getElementById("start-btn"),
     startHint: document.getElementById("start-hint"),
@@ -50,8 +53,8 @@
   /* ---------- 状態 ---------- */
   const state = {
     allQuestions: [],
-    categories: [],
-    selectedCategory: ALL,
+    selectedField: ALL,
+    selectedUnit: ALL,
     selectedCount: 10,
     sessionQuestions: [],
     currentIndex: 0,
@@ -82,8 +85,8 @@
         el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
       }
 
-      state.categories = [...new Set(valid.map((q) => q.category).filter((c) => typeof c === "string" && c !== ""))];
-      renderCategoryOptions();
+      renderFieldOptions();
+      renderUnitOptions();
       updateStartHint();
       el.startBtn.disabled = false;
     } catch (err) {
@@ -111,9 +114,28 @@
     return a;
   }
 
+  // JSONに出てくる順で、重複なしの一覧を作る
+  function uniqueInOrder(values) {
+    return [...new Set(values.filter((v) => typeof v === "string" && v !== ""))];
+  }
+
+  function fieldList() {
+    return uniqueInOrder(state.allQuestions.map((q) => q.field));
+  }
+
+  function questionsInField() {
+    if (state.selectedField === ALL) return state.allQuestions;
+    return state.allQuestions.filter((q) => q.field === state.selectedField);
+  }
+
+  function unitList() {
+    return uniqueInOrder(questionsInField().map((q) => q.unit));
+  }
+
   function poolForCategory() {
-    if (state.selectedCategory === ALL) return state.allQuestions;
-    return state.allQuestions.filter((q) => q.category === state.selectedCategory);
+    const inField = questionsInField();
+    if (state.selectedUnit === ALL) return inField;
+    return inField.filter((q) => q.unit === state.selectedUnit);
   }
 
   function pickSessionQuestions(count) {
@@ -134,23 +156,31 @@
     window.scrollTo(0, 0);
   }
 
-  function renderCategoryOptions() {
-    // 範囲が1つ以下なら選択欄は出さない
-    if (state.categories.length < 2) {
-      el.categoryField.classList.add("hidden");
+  // 選択肢ボタンを並べる。選べるものが1つ以下なら欄ごと隠す
+  function renderOptionButtons(fieldset, container, values, selected) {
+    if (values.length < 2) {
+      fieldset.classList.add("hidden");
       return;
     }
-    el.categoryField.classList.remove("hidden");
-    el.categoryOptions.innerHTML = "";
-    [ALL, ...state.categories].forEach((cat) => {
+    fieldset.classList.remove("hidden");
+    container.innerHTML = "";
+    [ALL, ...values].forEach((value) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "count-btn";
-      btn.dataset.category = cat;
-      btn.textContent = cat === ALL ? "すべて" : cat;
-      btn.classList.toggle("is-selected", cat === state.selectedCategory);
-      el.categoryOptions.appendChild(btn);
+      btn.dataset.value = value;
+      btn.textContent = value === ALL ? "すべて" : value;
+      btn.classList.toggle("is-selected", value === selected);
+      container.appendChild(btn);
     });
+  }
+
+  function renderFieldOptions() {
+    renderOptionButtons(el.fieldField, el.fieldOptions, fieldList(), state.selectedField);
+  }
+
+  function renderUnitOptions() {
+    renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnit);
   }
 
   function renderCountOptions() {
@@ -174,7 +204,7 @@
     el.scoreText.textContent = `正解 ${state.correctCount}`;
     el.progressFill.style.width = `${((current - 1) / total) * 100}%`;
 
-    el.promptCategory.textContent = q.category || "";
+    el.promptCategory.textContent = [q.field, q.unit].filter(Boolean).join(" › ");
     el.promptDisplay.textContent = q.text;
 
     el.choiceRow.querySelectorAll(".choice-btn").forEach((btn) => {
@@ -275,11 +305,21 @@
   }
 
   /* ---------- イベント ---------- */
-  el.categoryOptions.addEventListener("click", (e) => {
+  el.fieldOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
-    state.selectedCategory = btn.dataset.category;
-    renderCategoryOptions();
+    state.selectedField = btn.dataset.value;
+    state.selectedUnit = ALL;   // 分野を変えたら単元は「すべて」に戻す
+    renderFieldOptions();
+    renderUnitOptions();
+    updateStartHint();
+  });
+
+  el.unitOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn) return;
+    state.selectedUnit = btn.dataset.value;
+    renderUnitOptions();
     updateStartHint();
   });
 

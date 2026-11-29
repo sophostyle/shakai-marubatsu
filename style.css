@@ -473,3 +473,7 @@ button, input { font-family: inherit; }
   border: 1.5px solid var(--color-border);
 }
 .btn-ghost:hover { background: var(--color-surface); color: var(--color-ink); }
+
+/* 単元ボタン：名前が長いので2列にする */
+.unit-options { grid-template-columns: repeat(2, 1fr); }
+.unit-options .count-btn { font-size: 13px; line-height: 1.35; padding: 11px 6px; }
