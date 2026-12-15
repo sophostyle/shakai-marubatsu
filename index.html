@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>社会 ○×クイズ</title>
+<title>社会クイズ（○×・一問一答）</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,11 +16,19 @@
   <!-- ========== スタート画面 ========== -->
   <section id="screen-start" class="screen">
     <div class="card start-card">
-      <p class="eyebrow">TRUE OR FALSE</p>
-      <h1 class="title">社会 ○×クイズ</h1>
-      <p class="lead">文章を読んで、正しければ「○」、まちがいがあれば「×」を選ぼう。</p>
+      <p class="eyebrow" id="start-eyebrow">TRUE OR FALSE</p>
+      <h1 class="title">社会クイズ</h1>
+      <p class="lead" id="start-lead">文章を読んで、正しければ「○」、まちがいがあれば「×」を選ぼう。</p>
 
       <div id="data-status" class="data-status" aria-live="polite"></div>
+
+      <fieldset class="count-field" id="mode-field">
+        <legend>形式</legend>
+        <div class="count-options mode-options" id="mode-options" aria-label="形式">
+          <button type="button" class="count-btn is-selected" data-mode="marubatsu">○×クイズ</button>
+          <button type="button" class="count-btn" data-mode="ichimon">一問一答</button>
+        </div>
+      </fieldset>
 
       <fieldset class="count-field" id="field-field">
         <legend>分野</legend>
@@ -70,7 +78,18 @@
         <button type="button" class="choice-btn choice-batsu" data-answer="false" aria-label="まちがい（×）">×</button>
       </div>
 
+      <form id="answer-form" class="answer-form hidden" autocomplete="off">
+        <input type="text" id="answer-input" class="answer-input" placeholder="答えを入力"
+               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+        <div class="answer-buttons">
+          <button type="submit" id="submit-btn" class="btn btn-primary">答える</button>
+          <button type="button" id="giveup-btn" class="btn btn-ghost">わからない</button>
+        </div>
+      </form>
+
       <div id="feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+      <div id="correct-answer" class="correct-answer hidden"></div>
+      <button type="button" id="override-btn" class="override-btn hidden">書き方がちがうだけで合っていた → 正解にする</button>
       <div id="explanation" class="explanation hidden"></div>
 
       <button type="button" id="next-btn" class="btn btn-primary btn-large hidden">次の問題</button>

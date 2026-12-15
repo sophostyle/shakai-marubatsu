@@ -1,57 +1,91 @@
 /* =========================================================
-   社会 ○×クイズ - app.js
-   問題データは questions.json から読み込みます。
-   1問の形式:
-     {
-       "field": "地理",               // 分野（省略可）
-       "unit": "アジア州",            // 単元（省略可）
-       "text": "問題文",
-       "answer": true,                 // ○なら true、×なら false
-       "explanation": "解説"           // 省略可
-     }
+   社会クイズ（○×・一問一答） - app.js
+   ○×の問題は questions.json、一問一答の問題は ichimon.json から読み込みます。
+
+   ○×の1問:
+     { "field": "地理", "unit": "2-1 アジア州", "text": "問題文",
+       "answer": true,                // ○なら true、×なら false
+       "explanation": "解説" }        // 省略可
+
+   一問一答の1問:
+     { "field": "地理", "unit": "2-1 アジア州", "text": "問題文",
+       "answer": "季節風",            // 正解（画面に表示する形）
+       "accept": ["きせつふう", "モンスーン"], // ほかに正解にする書き方（省略可）
+       "explanation": "解説" }        // 省略可
+   入力と正解は、全角/半角・カタカナ/ひらがな・空白・句読点のちがいを
+   そろえてから比べます（理科の rika-ichimon と同じ）。
+
+   URL に ?mode=ichimon を付けると、一問一答を選んだ状態で開きます。
    ========================================================= */
 (() => {
   "use strict";
 
   /* ---------- DOM参照 ---------- */
+  const $ = (id) => document.getElementById(id);
   const el = {
-    screenStart: document.getElementById("screen-start"),
-    screenQuiz: document.getElementById("screen-quiz"),
-    screenResult: document.getElementById("screen-result"),
+    screenStart: $("screen-start"),
+    screenQuiz: $("screen-quiz"),
+    screenResult: $("screen-result"),
 
-    dataStatus: document.getElementById("data-status"),
-    fieldField: document.getElementById("field-field"),
-    fieldOptions: document.getElementById("field-options"),
-    unitField: document.getElementById("unit-field"),
-    unitOptions: document.getElementById("unit-options"),
-    countOptions: document.getElementById("count-options"),
-    startBtn: document.getElementById("start-btn"),
-    startHint: document.getElementById("start-hint"),
+    startEyebrow: $("start-eyebrow"),
+    startLead: $("start-lead"),
+    dataStatus: $("data-status"),
+    modeOptions: $("mode-options"),
+    fieldField: $("field-field"),
+    fieldOptions: $("field-options"),
+    unitField: $("unit-field"),
+    unitOptions: $("unit-options"),
+    countOptions: $("count-options"),
+    startBtn: $("start-btn"),
+    startHint: $("start-hint"),
 
-    progressText: document.getElementById("progress-text"),
-    scoreText: document.getElementById("score-text"),
-    progressFill: document.getElementById("progress-fill"),
+    progressText: $("progress-text"),
+    scoreText: $("score-text"),
+    progressFill: $("progress-fill"),
 
-    promptCategory: document.getElementById("prompt-category"),
-    promptDisplay: document.getElementById("prompt-display"),
-    choiceRow: document.getElementById("choice-row"),
-    feedback: document.getElementById("feedback"),
-    explanation: document.getElementById("explanation"),
-    nextBtn: document.getElementById("next-btn"),
+    promptCategory: $("prompt-category"),
+    promptDisplay: $("prompt-display"),
+    choiceRow: $("choice-row"),
+    answerForm: $("answer-form"),
+    answerInput: $("answer-input"),
+    submitBtn: $("submit-btn"),
+    giveupBtn: $("giveup-btn"),
+    feedback: $("feedback"),
+    correctAnswer: $("correct-answer"),
+    overrideBtn: $("override-btn"),
+    explanation: $("explanation"),
+    nextBtn: $("next-btn"),
 
-    scoreFraction: document.getElementById("score-fraction"),
-    scoreRate: document.getElementById("score-rate"),
-    wrongSection: document.getElementById("wrong-section"),
-    wrongList: document.getElementById("wrong-list"),
-    reviewBtn: document.getElementById("review-btn"),
-    retryBtn: document.getElementById("retry-btn"),
-    homeBtn: document.getElementById("home-btn"),
+    scoreFraction: $("score-fraction"),
+    scoreRate: $("score-rate"),
+    wrongSection: $("wrong-section"),
+    wrongList: $("wrong-list"),
+    reviewBtn: $("review-btn"),
+    retryBtn: $("retry-btn"),
+    homeBtn: $("home-btn"),
   };
 
   const ALL = "__all__";
 
+  const MODES = {
+    marubatsu: {
+      file: "questions.json",
+      eyebrow: "TRUE OR FALSE",
+      lead: "文章を読んで、正しければ「○」、まちがいがあれば「×」を選ぼう。",
+      isValid: (q) => typeof q.answer === "boolean",
+    },
+    ichimon: {
+      file: "ichimon.json",
+      eyebrow: "QUESTION & ANSWER",
+      lead: "問題を読んで、答えを入力しよう。ひらがなで入力しても正解になるよ。",
+      isValid: (q) => typeof q.answer === "string" && q.answer.trim() !== "",
+    },
+  };
+
   /* ---------- 状態 ---------- */
   const state = {
+    mode: "marubatsu",
+    data: { marubatsu: null, ichimon: null }, // 読み込んだ問題（形式ごと）
     allQuestions: [],
     selectedField: ALL,
     selectedUnit: ALL,
@@ -59,32 +93,75 @@
     sessionQuestions: [],
     currentIndex: 0,
     correctCount: 0,
-    wrongQuestions: [],
+    wrongQuestions: [],   // { q, mine }
     answered: false,
     lastResultWrong: [],
   };
 
-  /* ---------- データ読み込み ---------- */
-  async function loadQuestions() {
-    try {
-      const res = await fetch("questions.json", { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      if (!Array.isArray(data)) throw new Error("questions.json の形式が不正です");
+  /* ---------- 一問一答の答えの比べ方 ---------- */
+  function normalize(s) {
+    return String(s)
+      .normalize("NFKC")
+      .toLowerCase()
+      // カタカナ → ひらがな
+      .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+      // 空白・句読点・かっこ・記号を取りのぞく
+      .replace(/[\s、。，．,.・「」『』（）()［］\[\]〔〕"'！？!?]/g, "")
+      // 長音や波線のゆれをそろえる
+      .replace(/[ｰ－−—―〜~]/g, "ー");
+  }
 
-      const valid = data.filter(
-        (q) => q && typeof q.text === "string" && q.text.trim() !== "" && typeof q.answer === "boolean"
-      );
+  function isCorrectInput(q, input) {
+    const mine = normalize(input);
+    if (mine === "") return false;
+    const candidates = [q.answer, ...(Array.isArray(q.accept) ? q.accept : [])];
+    return candidates.some((c) => normalize(c) === mine);
+  }
+
+  function answerLabel(q) {
+    return typeof q.answer === "boolean" ? (q.answer ? "○" : "×") : q.answer;
+  }
+
+  /* ---------- データ読み込み ---------- */
+  async function loadMode(mode) {
+    if (state.data[mode]) return state.data[mode];
+    const res = await fetch(MODES[mode].file, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error(MODES[mode].file + " の形式が不正です");
+    const valid = data.filter(
+      (q) => q && typeof q.text === "string" && q.text.trim() !== "" && MODES[mode].isValid(q)
+    );
+    state.data[mode] = { valid, skipped: data.length - valid.length };
+    return state.data[mode];
+  }
+
+  async function switchMode(mode) {
+    state.mode = mode;
+    el.startEyebrow.textContent = MODES[mode].eyebrow;
+    el.startLead.textContent = MODES[mode].lead;
+    el.modeOptions.querySelectorAll(".count-btn").forEach((btn) => {
+      btn.classList.toggle("is-selected", btn.dataset.mode === mode);
+    });
+    el.dataStatus.textContent = "";
+    el.startBtn.disabled = true;
+    el.startHint.textContent = "問題データを読み込み中…";
+
+    try {
+      const { valid, skipped } = await loadMode(mode);
+      if (state.mode !== mode) return; // 読み込み中に形式が変わった
+      // 分野と単元は、同じ名前があれば選んだまま。なければ「すべて」に戻す
       state.allQuestions = valid;
+      if (!fieldList().includes(state.selectedField)) state.selectedField = ALL;
+      if (!unitList().includes(state.selectedUnit)) state.selectedUnit = ALL;
 
       if (valid.length < 1) {
-        showDataError("問題データがありません。questions.json を確認してください。");
+        showDataError("問題データがありません。" + MODES[mode].file + " を確認してください。");
         return;
       }
-      if (valid.length !== data.length) {
-        el.dataStatus.textContent = `注意: questions.json 内に読み込めない項目が ${data.length - valid.length} 件ありました。`;
+      if (skipped > 0) {
+        el.dataStatus.textContent = `注意: ${MODES[mode].file} 内に読み込めない項目が ${skipped} 件ありました。`;
       }
-
       renderFieldOptions();
       renderUnitOptions();
       updateStartHint();
@@ -92,7 +169,7 @@
     } catch (err) {
       console.error(err);
       showDataError(
-        "questions.json を読み込めませんでした。ブラウザで直接 index.html を開いている場合、" +
+        MODES[mode].file + " を読み込めませんでした。ブラウザで直接 index.html を開いている場合、" +
         "ローカルサーバーやホスティング経由（Vercel等）で開き直してください。"
       );
     }
@@ -144,10 +221,6 @@
     return pool.slice(0, Math.min(count, pool.length));
   }
 
-  function markOf(answer) {
-    return answer ? "○" : "×";
-  }
-
   /* ---------- 画面遷移・レンダリング ---------- */
   function showScreen(name) {
     el.screenStart.classList.toggle("hidden", name !== "start");
@@ -194,11 +267,16 @@
     el.startHint.textContent = `この範囲の問題は全 ${n} 問です。`;
   }
 
+  function isIchimon(q) {
+    return typeof q.answer === "string";
+  }
+
   function renderQuestion() {
     state.answered = false;
     const q = state.sessionQuestions[state.currentIndex];
     const total = state.sessionQuestions.length;
     const current = state.currentIndex + 1;
+    const qa = isIchimon(q);
 
     el.progressText.textContent = `第 ${current} 問 / ${total} 問`;
     el.scoreText.textContent = `正解 ${state.correctCount}`;
@@ -206,20 +284,57 @@
 
     el.promptCategory.textContent = [q.field, q.unit].filter(Boolean).join(" › ");
     el.promptDisplay.textContent = q.text;
+    el.promptDisplay.classList.toggle("qa", qa);
+
+    // ○×はボタン、一問一答は入力欄
+    el.choiceRow.classList.toggle("hidden", qa);
+    el.answerForm.classList.toggle("hidden", !qa);
 
     el.choiceRow.querySelectorAll(".choice-btn").forEach((btn) => {
       btn.disabled = false;
       btn.classList.remove("is-picked", "is-correct", "is-wrong", "is-answer");
     });
 
+    el.answerInput.value = "";
+    el.answerInput.disabled = false;
+    el.answerInput.className = "answer-input";
+    el.submitBtn.disabled = false;
+    el.giveupBtn.disabled = false;
+
     el.feedback.className = "feedback hidden";
     el.feedback.innerHTML = "";
+    el.correctAnswer.className = "correct-answer hidden";
+    el.correctAnswer.innerHTML = "";
+    el.overrideBtn.classList.add("hidden");
     el.explanation.className = "explanation hidden";
     el.explanation.textContent = "";
     el.nextBtn.classList.add("hidden");
+
+    // パソコンではすぐ入力できるように。スマホでは画面が動かないよう、タップしてから入力。
+    if (qa && window.matchMedia("(pointer: fine)").matches) el.answerInput.focus();
   }
 
-  function handleAnswer(userAnswer, pickedBtn) {
+  function showCorrectAnswer(q) {
+    el.correctAnswer.className = "correct-answer";
+    el.correctAnswer.innerHTML = "正しい答え<strong></strong>";
+    el.correctAnswer.querySelector("strong").textContent = q.answer;
+  }
+
+  function finishAnswer(q) {
+    if (q.explanation) {
+      el.explanation.className = "explanation";
+      el.explanation.textContent = q.explanation;
+    }
+    el.scoreText.textContent = `正解 ${state.correctCount}`;
+    el.progressFill.style.width = `${((state.currentIndex + 1) / state.sessionQuestions.length) * 100}%`;
+
+    const isLast = state.currentIndex === state.sessionQuestions.length - 1;
+    el.nextBtn.textContent = isLast ? "結果を見る" : "次の問題";
+    el.nextBtn.classList.remove("hidden");
+  }
+
+  // ○×の答え
+  function handleMarubatsu(userAnswer, pickedBtn) {
     if (state.answered) return;
     state.answered = true;
     const q = state.sessionQuestions[state.currentIndex];
@@ -235,24 +350,61 @@
     if (isCorrect) {
       state.correctCount++;
       el.feedback.className = "feedback is-correct";
-      el.feedback.textContent = `正解！`;
+      el.feedback.textContent = "正解！";
     } else {
       el.feedback.className = "feedback is-wrong";
-      el.feedback.innerHTML = `✕ 不正解<span class="feedback-sub">正しい答えは「${markOf(q.answer)}」</span>`;
-      state.wrongQuestions.push(q);
+      el.feedback.innerHTML = `✕ 不正解<span class="feedback-sub">正しい答えは「${answerLabel(q)}」</span>`;
+      state.wrongQuestions.push({ q, mine: "" });
     }
+    finishAnswer(q);
+  }
 
-    if (q.explanation) {
-      el.explanation.className = "explanation";
-      el.explanation.textContent = q.explanation;
+  // 一問一答の答え
+  function handleInput(input, gaveUp) {
+    if (state.answered) return;
+    const q = state.sessionQuestions[state.currentIndex];
+    if (!gaveUp && input.trim() === "") {
+      el.answerInput.focus();
+      return;
     }
+    state.answered = true;
+    const isCorrect = !gaveUp && isCorrectInput(q, input);
 
+    el.answerInput.disabled = true;
+    el.submitBtn.disabled = true;
+    el.giveupBtn.disabled = true;
+    el.answerInput.blur();
+
+    if (isCorrect) {
+      state.correctCount++;
+      el.answerInput.classList.add("is-correct");
+      el.feedback.className = "feedback is-correct";
+      el.feedback.textContent = "正解！";
+      // 別の書き方で正解したときは、教科書の書き方も見せる
+      if (normalize(input) !== normalize(q.answer)) showCorrectAnswer(q);
+    } else {
+      el.answerInput.classList.add("is-wrong");
+      el.feedback.className = "feedback is-wrong";
+      el.feedback.textContent = gaveUp ? "答えを確認しよう" : "✕ 不正解";
+      showCorrectAnswer(q);
+      if (!gaveUp) el.overrideBtn.classList.remove("hidden");
+      state.wrongQuestions.push({ q, mine: gaveUp ? "" : input.trim() });
+    }
+    finishAnswer(q);
+  }
+
+  // 表記のちがいで不正解になったとき、自分で正解に直す
+  function overrideToCorrect() {
+    const q = state.sessionQuestions[state.currentIndex];
+    const idx = state.wrongQuestions.findIndex((w) => w.q === q);
+    if (idx >= 0) state.wrongQuestions.splice(idx, 1);
+    state.correctCount++;
+    el.answerInput.classList.remove("is-wrong");
+    el.answerInput.classList.add("is-correct");
+    el.feedback.className = "feedback is-correct";
+    el.feedback.textContent = "正解にしました";
+    el.overrideBtn.classList.add("hidden");
     el.scoreText.textContent = `正解 ${state.correctCount}`;
-    el.progressFill.style.width = `${((state.currentIndex + 1) / state.sessionQuestions.length) * 100}%`;
-
-    const isLast = state.currentIndex === state.sessionQuestions.length - 1;
-    el.nextBtn.textContent = isLast ? "結果を見る" : "次の問題";
-    el.nextBtn.classList.remove("hidden");
   }
 
   function goToNextQuestion() {
@@ -271,17 +423,18 @@
     el.scoreFraction.textContent = `${state.correctCount} / ${total} 正解`;
     el.scoreRate.textContent = `${percent}%`;
 
-    state.lastResultWrong = state.wrongQuestions.slice();
+    state.lastResultWrong = state.wrongQuestions.map((w) => w.q);
     el.wrongList.innerHTML = "";
 
-    if (state.lastResultWrong.length > 0) {
+    if (state.wrongQuestions.length > 0) {
       el.wrongSection.classList.remove("hidden");
       el.reviewBtn.classList.remove("hidden");
-      state.lastResultWrong.forEach((q) => {
+      state.wrongQuestions.forEach(({ q, mine }) => {
         const li = document.createElement("li");
-        li.innerHTML = `<div class="w-text"></div><div class="w-ans"></div><div class="w-exp"></div>`;
+        li.innerHTML = `<div class="w-text"></div><div class="w-ans"></div><div class="w-mine"></div><div class="w-exp"></div>`;
         li.querySelector(".w-text").textContent = q.text;
-        li.querySelector(".w-ans").textContent = `答え：${markOf(q.answer)}`;
+        li.querySelector(".w-ans").textContent = `答え：${answerLabel(q)}`;
+        li.querySelector(".w-mine").textContent = mine ? `あなたの答え：${mine}` : "";
         li.querySelector(".w-exp").textContent = q.explanation || "";
         el.wrongList.appendChild(li);
       });
@@ -309,6 +462,12 @@
   }
 
   /* ---------- イベント ---------- */
+  el.modeOptions.addEventListener("click", (e) => {
+    const btn = e.target.closest(".count-btn");
+    if (!btn || btn.dataset.mode === state.mode) return;
+    switchMode(btn.dataset.mode);
+  });
+
   el.fieldOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
@@ -340,8 +499,19 @@
   el.choiceRow.addEventListener("click", (e) => {
     const btn = e.target.closest(".choice-btn");
     if (!btn) return;
-    handleAnswer(btn.dataset.answer === "true", btn);
+    handleMarubatsu(btn.dataset.answer === "true", btn);
   });
+
+  el.answerForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleInput(el.answerInput.value, false);
+  });
+  // 漢字変換を確定する Enter で送信されないようにする（Safari 対策：keyCode 229）
+  el.answerInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  el.giveupBtn.addEventListener("click", () => handleInput("", true));
+  el.overrideBtn.addEventListener("click", overrideToCorrect);
 
   el.nextBtn.addEventListener("click", goToNextQuestion);
   el.retryBtn.addEventListener("click", () => beginSession(pickSessionQuestions(state.selectedCount)));
@@ -351,10 +521,13 @@
   });
   el.homeBtn.addEventListener("click", () => showScreen("start"));
 
-  // キーボード操作：O / 1 で○、X / 2 で×、回答後は Enter で次へ
+  // キーボード操作：○×は O / 1 で○、X / 2 で×。回答後は Enter で次へ（漢字変換中の Enter は無視）
   document.addEventListener("keydown", (e) => {
     if (el.screenQuiz.classList.contains("hidden")) return;
+    if (e.isComposing) return;
+    const q = state.sessionQuestions[state.currentIndex];
     if (!state.answered) {
+      if (!q || isIchimon(q)) return;
       const k = e.key.toLowerCase();
       if (k === "o" || k === "1") el.choiceRow.querySelector(".choice-maru").click();
       else if (k === "x" || k === "2") el.choiceRow.querySelector(".choice-batsu").click();
@@ -368,5 +541,6 @@
 
   /* ---------- 初期化 ---------- */
   renderCountOptions();
-  loadQuestions();
+  const params = new URLSearchParams(location.search);
+  switchMode(params.get("mode") === "ichimon" ? "ichimon" : "marubatsu");
 })();
