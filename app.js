@@ -89,7 +89,7 @@
     data: { marubatsu: null, ichimon: null }, // 読み込んだ問題（形式ごと）
     allQuestions: [],
     selectedField: ALL,
-    selectedUnit: ALL,
+    selectedUnits: [],   // 選んだ単元（空 = すべて）
     selectedCount: 10,
     sessionQuestions: [],
     currentIndex: 0,
@@ -163,7 +163,8 @@
       // 分野と単元は、同じ名前があれば選んだまま。なければ「すべて」に戻す
       state.allQuestions = valid;
       if (!fieldList().includes(state.selectedField)) state.selectedField = ALL;
-      if (!unitList().includes(state.selectedUnit)) state.selectedUnit = ALL;
+      const units = unitList();
+      state.selectedUnits = state.selectedUnits.filter((u) => units.includes(u));
 
       if (valid.length < 1) {
         showDataError("問題データがありません。" + MODES[mode].file + " を確認してください。");
@@ -206,6 +207,11 @@
     return [...new Set(values.filter((v) => typeof v === "string" && v !== ""))];
   }
 
+  // 複数選択：押すたびに入れたり外したりする
+  function toggle(list, value) {
+    return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  }
+
   function fieldList() {
     return uniqueInOrder(state.allQuestions.map((q) => q.field));
   }
@@ -221,8 +227,8 @@
 
   function poolForCategory() {
     const inField = questionsInField();
-    if (state.selectedUnit === ALL) return inField;
-    return inField.filter((q) => q.unit === state.selectedUnit);
+    if (state.selectedUnits.length === 0) return inField;
+    return inField.filter((q) => state.selectedUnits.includes(q.unit));
   }
 
   function pickSessionQuestions(count) {
@@ -238,6 +244,7 @@
     window.scrollTo(0, 0);
   }
 
+  // selected は選んでいるものの一覧（空なら「すべて」）
   // 選択肢ボタンを並べる。選べるものが1つ以下なら欄ごと隠す
   function renderOptionButtons(fieldset, container, values, selected) {
     if (values.length < 2) {
@@ -252,17 +259,19 @@
       btn.className = "count-btn";
       btn.dataset.value = value;
       btn.textContent = value === ALL ? "すべて" : value;
-      btn.classList.toggle("is-selected", value === selected);
+      const isSelected = value === ALL ? selected.length === 0 : selected.includes(value);
+      btn.classList.toggle("is-selected", isSelected);
+      btn.setAttribute("aria-pressed", String(isSelected));
       container.appendChild(btn);
     });
   }
 
   function renderFieldOptions() {
-    renderOptionButtons(el.fieldField, el.fieldOptions, fieldList(), state.selectedField);
+    renderOptionButtons(el.fieldField, el.fieldOptions, fieldList(), state.selectedField === ALL ? [] : [state.selectedField]);
   }
 
   function renderUnitOptions() {
-    renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnit);
+    renderOptionButtons(el.unitField, el.unitOptions, unitList(), state.selectedUnits);
   }
 
   function renderCountOptions() {
@@ -485,7 +494,7 @@
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
     state.selectedField = btn.dataset.value;
-    state.selectedUnit = ALL;   // 分野を変えたら単元は「すべて」に戻す
+    state.selectedUnits = [];   // 分野を変えたら単元は「すべて」に戻す
     renderFieldOptions();
     renderUnitOptions();
     updateStartHint();
@@ -494,7 +503,7 @@
   el.unitOptions.addEventListener("click", (e) => {
     const btn = e.target.closest(".count-btn");
     if (!btn) return;
-    state.selectedUnit = btn.dataset.value;
+    state.selectedUnits = btn.dataset.value === ALL ? [] : toggle(state.selectedUnits, btn.dataset.value);
     renderUnitOptions();
     updateStartHint();
   });
