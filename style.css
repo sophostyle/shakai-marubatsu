@@ -583,3 +583,6 @@ button, input { font-family: inherit; }
 /* ===== まちがえた問題の案内（mistakes.js） ===== */
 .mistake-hint { margin-top: 6px; color: var(--color-wrong); font-weight: 600; }
 .mistake-hint:empty { display: none; }
+
+/* ===== まちがえた問題だけ（mistakes.js） ===== */
+.mistake-btn { margin: 12px 0 0; }
